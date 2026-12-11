@@ -42,13 +42,6 @@
   html{background:var(--bg);}
   html[data-theme="dark"]{background:#16181d;}
   html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}
-  body::before{
-    content:''; position:fixed; left:0; right:0; top:0; z-index:11; pointer-events:none;
-    height:env(safe-area-inset-top);
-    background:color-mix(in srgb, var(--bg) 88%, transparent);
-    -webkit-backdrop-filter:saturate(160%) blur(14px);
-    backdrop-filter:saturate(160%) blur(14px);
-  }
   body{
     background:var(--bg); color:var(--text);
     font:16px/1.6 "MiSans","Inter","Segoe UI Variable Display","Segoe UI","MiSans VF","HarmonyOS Sans SC","PingFang SC","Alibaba PuHuiTi 3.0","Source Han Sans SC","Noto Sans SC","DengXian","等线","Microsoft YaHei",system-ui,-apple-system,"Segoe UI",sans-serif;
