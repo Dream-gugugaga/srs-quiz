@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#f4f5f7" id="metaTheme">
 <meta name="format-detection" content="telephone=no">
 <title>刷题 · v1.0.0</title>
@@ -39,7 +39,16 @@
   .btn{letter-spacing:.4px;}
 
   html,body{margin:0;padding:0;}
+  html{background:var(--bg);}
+  html[data-theme="dark"]{background:#16181d;}
   html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}
+  body::before{
+    content:''; position:fixed; left:0; right:0; top:0; z-index:11; pointer-events:none;
+    height:env(safe-area-inset-top);
+    background:color-mix(in srgb, var(--bg) 88%, transparent);
+    -webkit-backdrop-filter:saturate(160%) blur(14px);
+    backdrop-filter:saturate(160%) blur(14px);
+  }
   body{
     background:var(--bg); color:var(--text);
     font:16px/1.6 "MiSans","Inter","Segoe UI Variable Display","Segoe UI","MiSans VF","HarmonyOS Sans SC","PingFang SC","Alibaba PuHuiTi 3.0","Source Han Sans SC","Noto Sans SC","DengXian","等线","Microsoft YaHei",system-ui,-apple-system,"Segoe UI",sans-serif;
@@ -423,6 +432,22 @@ select.minisel{width:auto; max-width:150px; font-size:12px; padding:6px 24px 6px
     opacity:0; transition:opacity .45s ease;
   }
   html[data-glass="1"] body.bg-photo #glBgPhoto{opacity:1;}
+  #glBgPhoto{filter:blur(.5px); transform:scale(1.015);}
+  body.bg-photo .card{-webkit-backdrop-filter:blur(18px) saturate(150%); backdrop-filter:blur(18px) saturate(150%);
+                      background-color:color-mix(in srgb, var(--card) 88%, transparent);}
+  body.bg-photo .tile{background-color:color-mix(in srgb, var(--card) 86%, transparent);}
+  html:not([data-theme="dark"]) body.bg-photo .card,
+  html:not([data-theme="dark"]) body.bg-photo .tile{background-color:color-mix(in srgb, var(--card) 94%, transparent);}
+  html:not([data-theme="dark"]) body.bg-photo #glBgPhoto{filter:blur(.5px) saturate(.92) brightness(.97);}
+  body.bg-photo .metaline{
+    width:fit-content; margin:0 auto 4px; padding:7px 14px; border-radius:999px;
+    background:color-mix(in srgb, var(--card) 78%, transparent);
+    -webkit-backdrop-filter:blur(12px) saturate(140%);
+    backdrop-filter:blur(12px) saturate(140%);
+    box-shadow:inset 0 1px 0 var(--hair);
+    color:var(--sub);
+  }
+  body.bg-photo .metaline b{color:var(--text);}
   html[data-glass="0"] #glBgPhoto{display:none;}
 
   /* 主题切换：整页交叉淡入（View Transition）；不支持时退化为颜色过渡 */
@@ -875,6 +900,16 @@ D. 分割与识别
         <div class="grow">
           <div class="airow-t">玻璃效果</div>
           <div class="hint" style="margin:3px 0 0">关掉就是原来的平面皮肤，方便对比和低电量使用。</div>
+        </div>
+      </div>
+
+      <div style="margin-top:14px">
+        <div class="airow-t">首页背景</div>
+        <div class="hint" style="margin:3px 0 8px">每日精选是 Bing 当日壁纸（每天换一张），只在首页显示。</div>
+        <div class="qfilters" id="bgModeChips">
+          <button class="fchip" type="button" data-mode="local">本地随机</button>
+          <button class="fchip" type="button" data-mode="daily">每日精选</button>
+          <button class="fchip" type="button" data-mode="off">关闭</button>
         </div>
       </div>
     </div>
@@ -1499,17 +1534,85 @@ function setGlass(v){ glassOn = !!v; store.set(K.glass, glassOn); applyGlass(); 
 const BG_PHOTOS = ['a', 'b', 'c'];
 const bgPhotoId = BG_PHOTOS[Math.floor(Math.random() * BG_PHOTOS.length)];
 let bgPhotoKey = '';
+
+/* 首页背景来源：local = 内置随机图，daily = 每日精选（tools/fetch_bg.py 抓的 Bing 壁纸），off = 不显示 */
+const BG_MODES = ['local', 'daily', 'off'];
+let bgMode = store.get('qz.bgMode', 'local') || 'local';
+if (BG_MODES.indexOf(bgMode) < 0) bgMode = 'local';
+let bgDailyUrl = '';
+
+function ymd(d){
+  const p = n => (n < 10 ? '0' + n : '' + n);
+  return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate());
+}
+/* 不读 JSON：直接按日期试图片，file:// 下也能用（img 不受 CORS 限制） */
+function dailyCandidates(){
+  const now = Date.now(), out = [];
+  for (let i = 0; i < 4; i++){
+    out.push('assets/bg/daily/' + ymd(new Date(now - i * 86400000)) + '.webp');
+  }
+  return out;
+}
+function probeDaily(){
+  const cands = dailyCandidates();
+  return new Promise(resolve => {
+    let i = 0;
+    const next = () => {
+      if (i >= cands.length) return resolve('');
+      const url = cands[i++];
+      const im = new Image();
+      im.onload = () => resolve(url);
+      im.onerror = next;
+      im.src = url;
+    };
+    next();
+  });
+}
+function setBgMode(m){
+  if (BG_MODES.indexOf(m) < 0) return;
+  bgMode = m; store.set('qz.bgMode', m);
+  paintBgModes();
+  bgPhotoKey = '';
+  if (m === 'daily' && !bgDailyUrl){
+    probeDaily().then(url => {
+      bgDailyUrl = url;
+      if (!url) toast('还没抓到今天的每日图，先用本地背景');
+      applyBgPhoto();
+    });
+  } else {
+    applyBgPhoto();
+  }
+}
+function paintBgModes(){
+  const box = $('#bgModeChips'); if (!box) return;
+  box.querySelectorAll('.fchip').forEach(b => {
+    const on = b.dataset.mode === bgMode;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+}
+
 function applyBgPhoto(){
   const el = $('#glBgPhoto'); if (!el) return;
+  if (bgMode === 'off'){
+    document.body.classList.remove('bg-photo');
+    return;
+  }
   const dark = isDark();
-  const key = bgPhotoId + (dark ? '-dark' : '-light');
+  const daily = bgMode === 'daily' && bgDailyUrl;
+  const key = daily ? ('daily:' + bgDailyUrl + (dark ? ':d' : ':l'))
+                    : (bgPhotoId + (dark ? '-dark' : '-light'));
   if (key !== bgPhotoKey){
     bgPhotoKey = key;
     // 压一层渐变蒙版，保证顶栏/卡片上的文字对比度
     const scrim = dark
-      ? 'linear-gradient(180deg, rgba(4,6,12,.34) 0%, rgba(4,6,12,.52) 58%, rgba(4,6,12,.62) 100%)'
-      : 'linear-gradient(180deg, rgba(255,255,255,.26) 0%, rgba(255,255,255,.06) 60%, rgba(255,255,255,.22) 100%)';
-    el.style.backgroundImage = `${scrim}, url("assets/bg-${key}.webp")`;
+      ? (daily ? 'linear-gradient(180deg, rgba(4,6,12,.30) 0%, rgba(4,6,12,.36) 52%, rgba(4,6,12,.52) 100%)'
+               : 'linear-gradient(180deg, rgba(4,6,12,.34) 0%, rgba(4,6,12,.52) 58%, rgba(4,6,12,.62) 100%)')
+      : (daily ? 'linear-gradient(180deg, rgba(255,255,255,.20) 0%, rgba(255,255,255,.10) 58%, rgba(255,255,255,.22) 100%)'
+               : 'linear-gradient(180deg, rgba(255,255,255,.26) 0%, rgba(255,255,255,.06) 60%, rgba(255,255,255,.22) 100%)');
+    el.style.backgroundImage = daily
+      ? `${scrim}, url("${bgDailyUrl}")`
+      : `${scrim}, url("assets/bg-${key}.webp")`;
     el.dataset.key = key;
   }
   document.body.classList.toggle('bg-photo', glassOn && !$('#view-home').hidden);
@@ -2259,6 +2362,11 @@ $('#swAi').onclick = () => {
   if (useAi) toast('已开启：接入 AI 后按题干自动分库');
 };
 $('#swGlass').onclick = () => { setGlass(!glassOn); toast(glassOn ? '玻璃效果：开' : '玻璃效果：关'); };
+$('#bgModeChips').addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('.fchip');
+  if (!b) return;
+  setBgMode(b.dataset.mode);
+});
 $('#swTheme').onclick = () => { setTheme(isDark() ? 'light' : 'dark'); };
 $('#btnThemeAuto').onclick = () => { setTheme('auto'); toast('已改为跟随系统'); };
 try {
@@ -3549,6 +3657,10 @@ paintAcctRow();
 setTimeout(() => { const r = $('#acctRow'); if (r) r.classList.remove('loading'); }, 1200);
 renderAiCard();
 bindAiUi();
+paintBgModes();
+if (bgMode === 'daily'){
+  probeDaily().then(url => { bgDailyUrl = url; bgPhotoKey = ''; applyBgPhoto(); });
+}
 if (window.__mig && (window.__mig.dropped || window.__mig.repaired)){
   const m = window.__mig;
   toast('已整理旧数据：修复 ' + m.repaired + ' 题，清理 ' + m.dropped + ' 题');
