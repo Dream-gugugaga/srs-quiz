@@ -819,7 +819,7 @@ D. 分割与识别
     <div class="ptitle">设置</div>
 
     <button class="acct-row loading" id="acctRow" type="button">
-      <span class="ava ava-row" id="rowAva">游</span>
+      <span class="ava ava-row" id="rowAva">同</span>
       <span class="acct-txt">
         <span class="acct-name" id="rowName">未登录</span>
         <span class="acct-sub" id="rowSub">登录后可同步到云端</span>
@@ -2749,7 +2749,7 @@ function paintProfCard(){
   const ava = $('#profAva');
   if (ava){
     const u = avatarUrl();
-    ava.innerHTML = u ? '<img alt="头像" src="' + esc(u) + '">' : esc(syncSess ? initials() : '游');
+    ava.innerHTML = u ? '<img alt="头像" src="' + esc(u) + '">' : esc(initials());
   }
   const nm = $('#profName');
   if (nm) nm.textContent = syncSess ? profName() : '登录后可以设置头像和昵称';
