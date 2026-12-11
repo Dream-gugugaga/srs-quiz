@@ -1530,8 +1530,8 @@ let bgPhotoKey = '';
 
 /* 首页背景来源：local = 内置随机图，daily = 每日精选（tools/fetch_bg.py 抓的 Bing 壁纸），off = 不显示 */
 const BG_MODES = ['local', 'daily', 'off'];
-let bgMode = store.get('qz.bgMode', 'local') || 'local';
-if (BG_MODES.indexOf(bgMode) < 0) bgMode = 'local';
+let bgMode = store.get('qz.bgMode', 'daily') || 'daily';
+if (BG_MODES.indexOf(bgMode) < 0) bgMode = 'daily';
 let bgDailyUrl = '';
 
 function ymd(d){
