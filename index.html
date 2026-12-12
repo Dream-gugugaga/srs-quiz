@@ -455,9 +455,6 @@ select.minisel{width:auto; max-width:150px; font-size:12px; padding:6px 24px 6px
   html:not([data-theme="dark"]) body.bg-photo .card,
   html:not([data-theme="dark"]) body.bg-photo .tile{background-color:color-mix(in srgb, var(--card) 94%, transparent);}
   html:not([data-theme="dark"]) body.bg-photo #glBgPhoto{filter:blur(.5px) saturate(.92) brightness(.97);}
-  /* 照片模式：让画布底色 = 底栏底色。iPhone 微信/ Safari 在固定视口下方会露出浏览器的画布色，
-     以前那片是 --bg（近黑），看起来就是底栏下面一条黑条 */
-  html.has-photo{background:var(--card);}
   body.bg-photo .metaline{
     width:fit-content; margin:0 auto 4px; padding:7px 14px; border-radius:999px;
     background:color-mix(in srgb, var(--card) 78%, transparent);
@@ -517,8 +514,6 @@ select.minisel{width:auto; max-width:150px; font-size:12px; padding:6px 24px 6px
     border-top:1px solid color-mix(in srgb, var(--line) 60%, transparent);
     box-shadow:inset 0 1px 0 var(--hair), 0 -6px 22px rgba(20,30,60,.06);
   }
-  /* 照片模式：底栏用实色，和画布同色（html.has-photo），底栏下方不再露出黑条 */
-  html[data-glass="1"] body.bg-photo nav.tabbar{background:var(--card);}
   /* 卡片：半透 + 轻模糊 + 顶部高光 */
   html[data-glass="1"] .card{
     background:color-mix(in srgb, var(--card) 78%, transparent);
@@ -1660,7 +1655,6 @@ function applyBgPhoto(){
   const el = $('#glBgPhoto'); if (!el) return;
   if (bgMode === 'off'){
     document.body.classList.remove('bg-photo');
-    document.documentElement.classList.remove('has-photo');
     return;
   }
   const dark = isDark();
@@ -1681,7 +1675,6 @@ function applyBgPhoto(){
     el.dataset.key = key;
   }
   document.body.classList.toggle('bg-photo', glassOn && !$('#view-home').hidden);
-  document.documentElement.classList.toggle('has-photo', document.body.classList.contains('bg-photo'));
 }
 
 function applyTheme(){
