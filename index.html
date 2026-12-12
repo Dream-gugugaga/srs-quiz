@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#f4f5f7" id="metaTheme">
@@ -52,6 +52,8 @@
     overscroll-behavior-y:contain;
   }
   button,.opt,nav.tabbar button{touch-action:manipulation;}
+  /* 禁止页面缩放：双指缩放和双击放大都关掉（#cropBox 自己声明了 touch-action:none，不受影响） */
+  html{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;text-size-adjust:100%;}
   .opt{-webkit-user-select:none;user-select:none;}
   header{
     position:fixed; top:0; left:0; right:0; z-index:30;
@@ -1381,6 +1383,21 @@ function renderSettings(){
   $('#aboutLine').textContent = `版本 ${APP_VER} · ${questions.length} 题 · ${decks} 个题库 · 数据只存在这台设备`;
   const due = dueCount(), od = overdueCount(), nw = newCount(), ms = masteredCount();
 }
+
+/* ============ 禁止页面缩放 ============ */
+/* iOS Safari 会无视 user-scalable=no，所以手势事件再兜一层。
+   裁头像的弹窗要自己捏合缩放，放行 #cropOverlay 里的手势。 */
+const isInCrop = el => !!(el && el.closest && el.closest('#cropOverlay'));
+['gesturestart','gesturechange','gestureend'].forEach(t => {
+  document.addEventListener(t, e => { if (!isInCrop(e.target)) e.preventDefault(); }, { passive: false });
+});
+document.addEventListener('touchstart', e => {
+  if (e.touches.length > 1 && !isInCrop(e.target)) e.preventDefault();
+}, { passive: false });
+document.addEventListener('touchmove', e => {
+  if (e.touches.length > 1 && !isInCrop(e.target)) e.preventDefault();
+}, { passive: false });
+document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
 
 /* ============ 视图切换 ============ */
 const VIEWS = ['home','quiz','config','settings','deck','account','done'];
