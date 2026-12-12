@@ -3533,7 +3533,7 @@ function aiBrief(q){
 
 async function runAiExample(q){
   if (aiBusy) return;
-  if (!aiReady()){ toast('先去设置里填 API Key'); show('settings'); return; }
+  if (!aiReady()){ toast('还没填 API Key：到「设置 → AI 解析」填一下就能用'); return; }
   aiBusy = true;
   const box = $('#aiBox');
   if (box) box.innerHTML = '<div class="aimsg">AI 正在想例子…</div>';
@@ -3576,7 +3576,7 @@ function renderAiBlock(q){
 
 async function runAiExplain(q, long){
   if (aiBusy) return;
-  if (!aiReady()){ toast('先去设置里填 API Key'); show('settings'); return; }
+  if (!aiReady()){ toast('还没填 API Key：到「设置 → AI 解析」填一下就能用'); return; }
   aiBusy = true;
   const box = $('#aiBox');
   if (box) box.innerHTML = '<div class="aimsg">AI 正在想…</div>';
