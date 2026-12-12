@@ -1340,10 +1340,16 @@ function renderHome(){
   /* 题库选择器 */
   const names = deckNames();
   const cur = pickValue();
-  const sel = $('#deckPick');
-  sel.innerHTML = '<option value="">全部题库</option>' +
-    names.map(n => `<option value="${esc(n)}"${n === cur ? ' selected' : ''}>${esc(n)}</option>`).join('');
-  sel.value = cur;
+  const old = document.getElementById('deckPick');
+  if (old){
+    // 必须换一个新节点：iOS 的原生 <select> 会把选项列表缓存住，
+    // 原地改 innerHTML 时点开还是旧列表（题库增删改后看起来"不同步"）。
+    const sel = old.cloneNode(false);
+    sel.innerHTML = '<option value="">全部题库</option>' +
+      names.map(n => `<option value="${esc(n)}"${n === cur ? ' selected' : ''}>${esc(n)}</option>`).join('');
+    sel.value = cur;
+    old.replaceWith(sel);
+  }
 
   /* 当前范围的任务数 */
   const due = dueCount(cur), nw = newCount(cur);
@@ -1883,6 +1889,7 @@ async function createDeck(openAfter){
   if (!name) return;
   renderFillDeckSelect();
   renderDecks();
+  renderHome();
   if (openAfter) openDeck(name);
   toast(`已新建题库「${name}」`);
 }
@@ -2284,7 +2291,9 @@ $('#mToSettings').addEventListener('click', () => { closeSyncModal(); gotoCard('
 $('#syncModal').addEventListener('click', e => { if (e.target.dataset.close === 'sync') closeSyncModal(); });
 $('#mEmail').addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); modalSendCode(); } });
 $('#mCode').addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); modalVerify(); } });
-$('#deckPick').addEventListener('change', e => { savePick(e.target.value); renderHome(); });
+document.addEventListener('change', e => {
+  if (e.target && e.target.id === 'deckPick'){ savePick(e.target.value); renderHome(); }
+});
 // 用事件委托：题库卡片重渲染后按钮节点可能被替换，直接绑会丢
 document.addEventListener('click', e => {
   const t = e.target.closest && e.target.closest('#btnNewDeck, #btnNewDeck2');
