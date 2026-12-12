@@ -53,7 +53,9 @@
   }
   button,.opt,nav.tabbar button{touch-action:manipulation;}
   /* 禁止页面缩放：双指缩放和双击放大都关掉（#cropBox 自己声明了 touch-action:none，不受影响） */
-  html{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;text-size-adjust:100%;}
+  html{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;text-size-adjust:100%;
+       overflow-x:hidden; overflow-x:clip;}
+  body{overflow-x:hidden; overflow-x:clip; overscroll-behavior-x:none; max-width:100%;}
   .opt{-webkit-user-select:none;user-select:none;}
   header{
     position:fixed; top:0; left:0; right:0; z-index:30;
@@ -136,7 +138,9 @@
     border:1px solid var(--line); border-radius:12px; padding:11px 12px; width:100%;
     -webkit-appearance:none; appearance:none; min-height:44px;}
   /* 上传区 */
-.vh{position:absolute; width:1px; height:1px; opacity:0; overflow:hidden; clip:rect(0 0 0 0);}
+/* 视觉隐藏但可被 label 触发；必须 fixed，absolute 会撑出 1px 横向滚动 */
+.vh{position:fixed; left:0; top:0; width:1px; height:1px; opacity:0; overflow:hidden;
+    clip:rect(0 0 0 0); clip-path:inset(50%); pointer-events:none;}
 .dropzone{
   display:flex; align-items:center; gap:13px; width:100%;
   padding:16px; border-radius:16px; cursor:pointer;
