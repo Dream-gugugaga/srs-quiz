@@ -54,22 +54,35 @@
   button,.opt,nav.tabbar button{touch-action:manipulation;}
   .opt{-webkit-user-select:none;user-select:none;}
   header{
-    position:sticky; top:0; z-index:10;
+    position:fixed; top:0; left:0; right:0; z-index:30;
     padding:calc(env(safe-area-inset-top) + 10px) 16px 10px;
-    background:var(--bg);
-    background:color-mix(in srgb, var(--bg) 88%, transparent);
-    -webkit-backdrop-filter:saturate(160%) blur(14px);
-    backdrop-filter:saturate(160%) blur(14px);
-    border-bottom:1px solid var(--line);
+    --header-bg:var(--bg);
+    background:transparent;
+    -webkit-backdrop-filter:none;
+    backdrop-filter:none;
+    border-bottom:1px solid transparent;
+    box-shadow:none;
     display:flex; align-items:center; gap:8px;
+    transition:background-color .22s ease, border-color .22s ease, box-shadow .22s ease;
   }
+  header.is-scrolled{
+    background:var(--header-bg);
+    border-bottom:1px solid var(--line);
+  }
+  /* 底部 10px 渐隐：内容不是被「一刀切」挡住的，而是淡出到顶栏底色里 */
+  header::after{
+    content:""; position:absolute; left:0; right:0; top:100%; height:14px;
+    pointer-events:none; background:linear-gradient(to bottom, var(--header-bg), transparent);
+    opacity:0; transition:opacity .22s ease;
+  }
+  header.is-scrolled::after{opacity:1;}
   header h1{font-size:17px; margin:0; font-weight:700; flex:1;}
   .badge{
     font-size:11px; color:var(--sub); border:1px solid var(--line);
     padding:7px 11px; border-radius:999px; background:var(--card); min-height:32px;
     display:inline-flex; align-items:center;
   }
-  main{padding:14px 14px calc(88px + env(safe-area-inset-bottom));}
+  main{padding:calc(var(--header-h, 58px) + 8px) 14px calc(88px + env(safe-area-inset-bottom));}
   .card{
     background:var(--card); border:1px solid var(--line); border-radius:var(--radius);
     padding:16px; margin-bottom:12px;
@@ -442,6 +455,15 @@ select.minisel{width:auto; max-width:150px; font-size:12px; padding:6px 24px 6px
   }
   body.bg-photo .metaline b{color:var(--text);}
   html[data-glass="0"] #glBgPhoto{display:none;}
+  /* 顶栏压在照片/海报上时，字要有底，但不铺一条浅色带 */
+  body.bg-photo header:not(.is-scrolled) h1,
+  body.bg-photo header:not(.is-scrolled) .badge{text-shadow:0 1px 2px rgba(0,0,0,.6), 0 0 16px rgba(0,0,0,.45);}
+  html:not([data-theme="dark"]) body.bg-photo header:not(.is-scrolled) h1,
+  html:not([data-theme="dark"]) body.bg-photo header:not(.is-scrolled) .badge{
+    text-shadow:0 1px 2px rgba(255,255,255,.85), 0 0 16px rgba(255,255,255,.6);}
+  /* 没有照片时（渐变背景）也压一点点，避免浅色渐变上白字发虚 */
+  header:not(.is-scrolled) h1{text-shadow:0 1px 2px rgba(0,0,0,.35);}
+  html:not([data-theme="dark"]) header:not(.is-scrolled) h1{text-shadow:0 1px 2px rgba(255,255,255,.75);}
 
   /* 主题切换：整页交叉淡入（View Transition）；不支持时退化为颜色过渡 */
   ::view-transition-old(root),
@@ -466,11 +488,13 @@ select.minisel{width:auto; max-width:150px; font-size:12px; padding:6px 24px 6px
 
   /* 顶栏 */
   html[data-glass="1"] header{
-    background:color-mix(in srgb, var(--card) calc(var(--glass-a) * 100%), transparent);
-    -webkit-backdrop-filter:blur(var(--glass-blur)) saturate(190%);
-    backdrop-filter:blur(var(--glass-blur)) saturate(190%);
+    --header-bg:var(--card);
+  }
+  html[data-glass="1"] header.is-scrolled{
+    background:var(--header-bg);
     border-bottom:1px solid color-mix(in srgb, var(--line) 60%, transparent);
-    box-shadow:inset 0 1px 0 var(--hair), 0 6px 22px rgba(20,30,60,.06);
+    /* 不再画顶部那条 1px 高光白线 */
+    box-shadow:0 4px 14px rgba(20,30,60,.05);
   }
   /* 底栏 */
   html[data-glass="1"] nav.tabbar{
@@ -507,7 +531,7 @@ select.minisel{width:auto; max-width:150px; font-size:12px; padding:6px 24px 6px
     box-shadow:inset 0 1px 0 rgba(255,255,255,.18), 0 8px 26px rgba(0,0,0,.28);
   }
   /* 页面内容浮起来一点点 */
-  html[data-glass="1"] main{padding-top:18px;}
+  html[data-glass="1"] main{padding-top:calc(var(--header-h, 58px) + 8px);}
 
   /* ===== 首页：玻璃砖布局 ===== */
   #view-home{padding-bottom:2px;}
@@ -1360,6 +1384,22 @@ function renderSettings(){
 
 /* ============ 视图切换 ============ */
 const VIEWS = ['home','quiz','config','settings','deck','account','done'];
+/* 固定顶栏：停在顶部时完全透明，往下滚一点才长出磨砂底 */
+function syncHeaderSize(){
+  const h = document.querySelector('header');
+  if (!h) return;
+  document.documentElement.style.setProperty('--header-h', (h.offsetHeight + 2) + 'px');
+}
+function onHeaderScroll(){
+  const h = document.querySelector('header');
+  if (!h) return;
+  const y = window.scrollY || document.documentElement.scrollTop || 0;
+  h.classList.toggle('is-scrolled', y > 6);
+}
+window.addEventListener('scroll', onHeaderScroll, { passive:true });
+window.addEventListener('resize', () => { syncHeaderSize(); onHeaderScroll(); });
+window.addEventListener('orientationchange', () => setTimeout(() => { syncHeaderSize(); onHeaderScroll(); }, 160));
+
 function show(name){
   VIEWS.forEach(v => { $('#view-' + v).hidden = (v !== name); });
   document.querySelectorAll('nav.tabbar button').forEach(b => {
@@ -1372,6 +1412,7 @@ function show(name){
   if (name === 'account') renderAccountView();
   applyBgPhoto();
   window.scrollTo(0, 0);
+  onHeaderScroll();
 }
 
 /* ============ 刷题 ============ */
@@ -2512,7 +2553,7 @@ async function doLinkLogin(){
     await loginWithLink(raw);
     $('#syncLink').value = '';
     stopOtpTimer();
-    renderSyncCard();
+    refreshAuthUi();
     toast('登录成功');
     syncAll(true);
   } catch(e){
@@ -2532,8 +2573,7 @@ function signOutSync(){
   if ($('#syncCode')) $('#syncCode').value = '';
   profile = null;
   store.del(K_PROF);
-  renderSyncCard();
-  paintProfCard();
+  refreshAuthUi();
   toast('已退出登录，本地数据还在');
 }
 
@@ -2725,7 +2765,7 @@ async function forcePullFromCloud(){
     setSyncState('已按云端重建 · ' + questions.length + ' 题');
     toast('已用云端数据覆盖本地');
   } catch(e){
-    if (e && (e.status === 401 || e.status === 403)){ syncSess = null; store.set(SK.sess, null); renderSyncCard(); toast('登录态过期，重新登录一下'); }
+    if (e && (e.status === 401 || e.status === 403)){ syncSess = null; store.set(SK.sess, null); refreshAuthUi(); toast('登录态过期，重新登录一下'); }
     else toast('覆盖失败：' + (/aborted/.test((e && e.message) || '') ? '网络超时' : ((e && e.message) || '未知错误')));
   } finally {
     syncBusy = false;
@@ -2757,7 +2797,7 @@ async function syncAll(silent){
     if (e.status === 401 || e.status === 403){
       syncSess = null; store.del(SK.sess);
       setSyncState('登录已过期，请重新登录');
-      renderSyncCard();
+      refreshAuthUi();
     }
   } finally {
     syncBusy = false;
@@ -2890,6 +2930,11 @@ function renderAccountView(){
   paintAcctRow();
 }
 
+/* 登录 / 退出 / 登录态失效后，统一重画所有跟账号有关的界面 */
+function refreshAuthUi(){
+  renderAccountView();                 // 内含 renderSyncCard + paintProfCard + paintAcctRow
+  if (!$('#view-home').hidden) renderHome();
+}
 function setProfMsg(t, bad){
   const el = $('#profMsg');
   if (!el) return;
@@ -3271,7 +3316,7 @@ async function modalVerify(){
     await verifyOtp(email, code);
     stopOtpTimer();
     closeSyncModal();
-    renderSyncCard();
+    refreshAuthUi();
     loadProfile();
     toast('登录成功，正在同步…');
     syncAll(true);
@@ -3347,7 +3392,7 @@ async function doVerify(){
   try{
     await verifyOtp(email, code);
     stopOtpTimer();
-    renderSyncCard();
+    refreshAuthUi();
     loadProfile();
     toast('登录成功');
     syncAll(true);
@@ -3658,6 +3703,9 @@ if (window.__mig && (window.__mig.dropped || window.__mig.repaired)){
   const m = window.__mig;
   toast('已整理旧数据：修复 ' + m.repaired + ' 题，清理 ' + m.dropped + ' 题');
 }
+syncHeaderSize();
+onHeaderScroll();
+setTimeout(() => { syncHeaderSize(); onHeaderScroll(); }, 260);   // 等字体/安全区稳定后再量一次
 show('home');
 </script>
 </body>
