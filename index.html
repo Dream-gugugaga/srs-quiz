@@ -1330,6 +1330,10 @@ function deckNames(){
 function addDeck(name){
   name = String(name || '').trim().slice(0, 40);
   if (!name) return '';
+  if (deckTomb.some(t => t.name === name)){
+    deckTomb = deckTomb.filter(t => t.name !== name);
+    store.set(SK.decktomb, deckTomb);
+  }
   if (!deckStore.includes(name)){ deckStore.push(name); saveD(); }
   return name;
 }
@@ -1945,6 +1949,7 @@ async function deleteDeck(name){
   if (gone.length) markDeleted(gone.map(q => q.id));
   questions = questions.filter(q => q.deck !== name);
   deckStore = deckStore.filter(x => x !== name);
+  markDeckDeleted([name]);
   if (pickDeck === name){ pickDeck = ''; store.set(K.p, ''); }
   saveQ(); saveD();
   renderDecks(); renderHome();
@@ -2448,13 +2453,14 @@ try {
    同步失败不弹窗打断刷题，只在设置页显示状态。 */
 const SYNC_URL = 'https://ojiwaidinaexaxsbnpmv.supabase.co';
 const SYNC_KEY = 'sb_publishable_kZOKD9xDe3JwbbbLED_5lA_-ULY9i4z';
-const SK = { sess:'qz.sync.sess', q:'qz.sync.q', log:'qz.sync.log', pushed:'qz.sync.pushed', logpushed:'qz.sync.logpushed', tomb:'qz.sync.tomb' };
+const SK = { sess:'qz.sync.sess', q:'qz.sync.q', log:'qz.sync.log', pushed:'qz.sync.pushed', logpushed:'qz.sync.logpushed', tomb:'qz.sync.tomb', decktomb:'qz.sync.decktomb' };
 const nowIso = () => new Date().toISOString();
 
 let syncSess = store.get(SK.sess, null);
 let syncCursor = { q: store.get(SK.q, ''), log: store.get(SK.log, ''),
   pushed: store.get(SK.pushed, ''), logPushed: store.get(SK.logpushed, '') };
 let syncTomb = store.get(SK.tomb, []);
+let deckTomb = store.get(SK.decktomb, []);   // 删掉的题库也要推墓碑，否则云端的 decks 行会把空题库带回来
 let syncBusy = false;
 let syncRanOnce = false;
 let syncTimer = null;
@@ -2473,6 +2479,14 @@ function markDeleted(ids){
   const at = nowIso();
   ids.forEach(id => syncTomb.push({ id: id, at: at }));
   store.set(SK.tomb, syncTomb);
+}
+function markDeckDeleted(names){
+  const at = nowIso();
+  names.forEach(n => {
+    deckTomb = deckTomb.filter(t => t.name !== n);
+    deckTomb.push({ name: n, at: at });
+  });
+  store.set(SK.decktomb, deckTomb);
 }
 
 async function sApi(path, opt = {}){
@@ -2664,7 +2678,9 @@ function mergeLogs(rows){
 
 function mergeDecks(rows){
   let changed = false;
+  const dying = new Set(deckTomb.map(t => t.name));
   rows.forEach(r => {
+    if (dying.has(r.name)) return;
     if (r.deleted_at){
       if (deckStore.indexOf(r.name) >= 0){ deckStore = deckStore.filter(x => x !== r.name); changed = true; }
     } else if (deckStore.indexOf(r.name) < 0){
@@ -2752,6 +2768,16 @@ async function pushLocal(){
     store.set(SK.pushed, syncCursor.pushed);
   }
 
+  const tPending = deckTomb.filter(t => !t.pushed);
+  if (tPending.length){
+    const tRows = tPending.map(t => ({ name: t.name, updated_at: t.at, deleted_at: t.at }));
+    await sApi('/rest/v1/decks?on_conflict=user_id,name', {
+      method: 'POST', body: tRows, prefer: 'resolution=merge-duplicates,return=minimal'
+    });
+    tPending.forEach(t => { t.pushed = true; });
+    store.set(SK.decktomb, deckTomb);
+  }
+
   const at = nowIso();
   const dRows = deckStore.map(name => ({ name: name, updated_at: at, deleted_at: null }));
   if (dRows.length){
@@ -2790,7 +2816,7 @@ async function forcePullFromCloud(){
     });
     if (!ok) return;
     syncCursor = { q: '', log: '', pushed: '', logPushed: '' };
-    syncTomb = [];
+    syncTomb = []; deckTomb = []; store.set(SK.decktomb, deckTomb);
     questions = []; logs = []; deckStore = [];
     await pullRemote();
     saveQ(); saveL(); saveD();
