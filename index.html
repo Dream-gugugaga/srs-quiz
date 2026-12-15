@@ -1499,9 +1499,13 @@ function renderQuestion(){
 
   const box = $('#qzOpts');
   box.innerHTML = '';
+  /* 选择题每次出题都重新打乱选项位置并重新标 A/B/C/D。
+     只改这次出题的显示顺序（放在 session.order），题目本身的 options / answer 不动，同步和题库详情照旧按原字母。 */
+  s.order = shuffledOrder(q, s.prevPos);
+  if (s.order) s.prevPos = s.order.pos;
   const opts = q.type === 'judge'
     ? [{ k: '√', t: '正确' }, { k: '×', t: '错误' }]
-    : q.options;
+    : (s.order ? s.order.opts : q.options);
 
   opts.forEach(o => {
     const el = document.createElement('div');
@@ -1513,12 +1517,34 @@ function renderQuestion(){
   });
 }
 
+/* 打乱选项：Fisher–Yates，再把正确选项映射到新字母；
+   若正确答案和上一题落在同一个位置就重摇（最多 6 次），避免「答案总是 A」。 */
+function shuffledOrder(q, prevPos){
+  if (!q || q.type === 'judge' || !q.options || q.options.length < 2) return null;
+  const base = q.options.map(o => ({ k: String(o.k), t: o.t }));
+  const correct = new Set((q.answer || []).map(x => String(x).toUpperCase()));
+  let out = null;
+  for (let tries = 0; tries < 6; tries++){
+    const arr = base.slice();
+    for (let i = arr.length - 1; i > 0; i--){
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp;
+    }
+    const opts = arr.map((o, i) => ({ k: String.fromCharCode(65 + i), t: o.t, org: o.k }));
+    const answer = opts.filter(o => correct.has(String(o.org).toUpperCase())).map(o => o.k);
+    out = { opts: opts, answer: answer, sig: opts.map(o => o.org).join(''), pos: answer.join('') };
+    if (!prevPos || out.pos !== prevPos || tries === 5) break;
+  }
+  return out;
+}
+
 function answer(k){
   const s = session;
   if (!s || s.locked) return;
   s.locked = true;
   const q = s.current;
-  const correctSet = new Set(q.answer.map(x => String(x).toUpperCase()));
+  const ansKeys = s.order ? s.order.answer : q.answer;
+  const correctSet = new Set(ansKeys.map(x => String(x).toUpperCase()));
   const ok = correctSet.has(String(k).toUpperCase());
 
   // 标记选项
@@ -1548,7 +1574,7 @@ function answer(k){
   // 反馈
   const ansText = q.type === 'judge'
     ? (q.answer[0] === '√' ? '正确' : '错误')
-    : q.answer.join('、');
+    : ansKeys.join('、');
   const fb = $('#qzFb');
   fb.innerHTML = `
     <div class="fb">
@@ -3580,9 +3606,12 @@ async function callAI(messages, opts){
   }
 }
 
+function curOrd(q){ return (session && session.current === q && session.order) ? session.order : null; }
 function aiBrief(q){
-  const opts = (q.options || []).map(o => o.k + '. ' + o.t).join('\n');
-  const ans = q.type === 'judge' ? (q.answer[0] === '√' ? '正确' : '错误') : q.answer.join('、');
+  const ord = curOrd(q);
+  const opts = (ord ? ord.opts : (q.options || [])).map(o => o.k + '. ' + o.t).join('\n');
+  const ansKeys = ord ? ord.answer : q.answer;
+  const ans = q.type === 'judge' ? (q.answer[0] === '√' ? '正确' : '错误') : ansKeys.join('、');
   let t = '题干：' + q.stem + '\n';
   if (opts) t += '选项：\n' + opts + '\n';
   t += '正确答案：' + ans + '\n';
@@ -3604,6 +3633,7 @@ async function runAiExample(q){
     ], { maxTokens: 220, temperature: 0.6 });
     if (!out) throw new Error('模型返回为空');
     q.ai_example = out;
+    q.ai_ord = (curOrd(q) || {}).sig || '';
     touchQ(q); saveQ();
     renderAiBlock(q);
   } catch(e){
@@ -3617,6 +3647,15 @@ async function runAiExample(q){
 function renderAiBlock(q){
   const box = $('#aiBox'), btns = $('#aiBtns');
   if (!box || !btns) return;
+  /* AI 讲解会引用 A/B/C 字母；选项顺序变了，旧讲解和新字母对不上，先收起、点按钮按新顺序重新生成 */
+  const ordNow = curOrd(q);
+  const sigNow = ordNow ? ordNow.sig : '';
+  if (q.ai_ord && q.ai_ord !== sigNow){
+    box.innerHTML = '<div class="aimsg">这次出的选项顺序和上次不同，旧的 AI 讲解里字母会对不上，已先收起。点下面按钮重新生成。</div>';
+    btns.innerHTML = '<button class="btn ghost" id="btnAiExplain">让 AI 讲讲</button>';
+    const e0 = $('#btnAiExplain'); if (e0) e0.onclick = () => runAiExplain(q, false);
+    return;
+  }
   let html = '';
   if (q.ai_explain) html += '<div class="aimsg"><div class="t">AI 讲解</div>' + esc(q.ai_explain) + '</div>';
   if (q.ai_explain_long) html += '<div class="aimsg"><div class="t">展开讲讲</div>' + esc(q.ai_explain_long) + '</div>';
@@ -3648,6 +3687,12 @@ async function runAiExplain(q, long){
     const out = await callAI(messages, { maxTokens: long ? 900 : 260, temperature: 0.3 });
     if (!out) throw new Error('模型返回为空');
     if (long) q.ai_explain_long = out; else q.ai_explain = out;
+    const sigNow = (curOrd(q) || {}).sig || '';
+    if (q.ai_ord && q.ai_ord !== sigNow){
+      /* 换了选项顺序：旧的展开 / 例子里的字母也对不上，一起作废 */
+      q.ai_explain_long = ''; q.ai_example = '';
+    }
+    q.ai_ord = sigNow;
     touchQ(q); saveQ();
     renderAiBlock(q);
   } catch(e){
