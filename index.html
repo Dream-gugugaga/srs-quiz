@@ -640,6 +640,15 @@ select.minisel{width:auto; max-width:150px; font-size:12px; padding:6px 24px 6px
   font-size:12.5px; font-family:inherit; line-height:1.6; cursor:pointer;
   -webkit-tap-highlight-color:transparent; display:inline-block}
 .aimsg-toggle[hidden]{display:none}
+.aigrp-head{width:100%; display:flex; align-items:center; justify-content:space-between; gap:8px;
+  border:0; background:var(--chip); color:var(--blue); font-family:inherit; font-size:14px; font-weight:600;
+  line-height:1.4; padding:11px 12px; border-radius:10px; margin-top:10px; cursor:pointer; text-align:left;
+  -webkit-tap-highlight-color:transparent}
+.aigrp-head .aigrp-arrow{font-size:11px; color:var(--sub); transition:transform .18s; display:inline-block}
+.aigrp-head[aria-expanded="true"] .aigrp-arrow{transform:rotate(90deg)}
+.aigrp-head[hidden]{display:none}
+#aiWrap{margin-top:2px}
+#aiWrap[hidden]{display:none}
 #aiAdv>summary::-webkit-details-marker{display:none}
   /* 手机上点得动：高级设置区统一放大触控目标 */
   #aiAdv>summary{padding:12px 0; font-size:14px}
@@ -1590,9 +1599,13 @@ function answer(k){
       <div class="ans">正确答案：<b>${esc(ansText)}</b></div>
       ${q.explanation ? `<div class="exp">${esc(q.explanation)}</div>` : '<div class="exp">（此题暂无解析）</div>'}
       <div class="muted" style="margin-top:8px">下次复习：${esc(intervalText(srs))}　·　熟练度：${esc(masteryText(srs))}</div>
-      <div style="height:10px"></div>
-      <div id="aiBox"></div>
-      <div id="aiBtns" style="margin-top:10px"></div>
+      <button class="aigrp-head" id="aiFold" type="button" hidden aria-expanded="false">
+        <span class="t">AI 解析</span><span class="aigrp-arrow">▸</span>
+      </button>
+      <div id="aiWrap">
+        <div id="aiBox"></div>
+        <div id="aiBtns" style="margin-top:10px"></div>
+      </div>
     </div>`;
   q.__pick = String(k);
   renderAiBlock(q);
@@ -3643,7 +3656,7 @@ async function runAiExample(q){
     q.ai_example = out;
     q.ai_ord = (curOrd(q) || {}).sig || '';
     touchQ(q); saveQ();
-    renderAiBlock(q);
+    renderAiBlock(q, true);
   } catch(e){
     if (box) box.innerHTML = '<div class="aimsg" style="color:var(--red)">' + esc(String((e && e.message) || e)) + '</div>';
     toast('AI 失败：' + ((e && e.message) || '未知错误'));
@@ -3652,15 +3665,31 @@ async function runAiExample(q){
   }
 }
 
-function renderAiBlock(q){
+function renderAiBlock(q, open){
   const box = $('#aiBox'), btns = $('#aiBtns');
   if (!box || !btns) return;
+  /* 整个 AI 区（讲解 / 展开讲讲 / 例子 / 操作按钮）收成一组：默认折叠，刚生成时展开 */
+  const fold = $('#aiFold'), wrap = $('#aiWrap');
+  const syncFold = (hasAi, show) => {
+    if (fold) {
+      fold.hidden = !hasAi;
+      fold.setAttribute('aria-expanded', (hasAi && show) ? 'true' : 'false');
+      fold.onclick = () => {
+        if (!wrap) return;
+        const nextOpen = wrap.hidden;
+        wrap.hidden = !nextOpen;
+        fold.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+      };
+    }
+    if (wrap) wrap.hidden = hasAi ? !show : false;
+  };
   /* AI 讲解会引用 A/B/C 字母；选项顺序变了，旧讲解和新字母对不上，先收起、点按钮按新顺序重新生成 */
   const ordNow = curOrd(q);
   const sigNow = ordNow ? ordNow.sig : '';
   if (q.ai_ord && q.ai_ord !== sigNow){
     box.innerHTML = '<div class="aimsg">这次出的选项顺序和上次不同，旧的 AI 讲解里字母会对不上，已先收起。点下面按钮重新生成。</div>';
     btns.innerHTML = '<button class="btn ghost" id="btnAiExplain">让 AI 讲讲</button>';
+    syncFold(false, true);
     const e0 = $('#btnAiExplain'); if (e0) e0.onclick = () => runAiExplain(q, false);
     return;
   }
@@ -3674,6 +3703,7 @@ function renderAiBlock(q){
   if (q.ai_example) html += aiMsg('举个例子', q.ai_example);
   box.innerHTML = html;
   wireAiFolds(box);
+  syncFold(!!(q.ai_explain || q.ai_explain_long || q.ai_example), !!open);
   const parts = [];
   if (!q.ai_explain) parts.push('<button class="btn ghost" id="btnAiExplain">让 AI 讲讲</button>');
   else if (!q.ai_explain_long) parts.push('<button class="btn ghost" id="btnAiMore">展开讲讲</button>');
@@ -3729,7 +3759,7 @@ async function runAiExplain(q, long){
     }
     q.ai_ord = sigNow;
     touchQ(q); saveQ();
-    renderAiBlock(q);
+    renderAiBlock(q, true);
   } catch(e){
     if (box) box.innerHTML = '<div class="aimsg" style="color:var(--red)">' + esc(String((e && e.message) || e)) + '</div>';
     toast('AI 失败：' + ((e && e.message) || '未知错误'));
