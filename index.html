@@ -632,6 +632,14 @@ select.minisel{width:auto; max-width:150px; font-size:12px; padding:6px 24px 6px
   #aiBtns .btn{flex:1 1 0; min-width:0; white-space:nowrap}
   .aimsg .t{font-weight:600; margin-bottom:4px; color:var(--blue)}
 .aimsg .dim{color:var(--sub); font-size:12px; margin-top:6px}
+.aimsg-body{position:relative}
+.aimsg-body.fold{max-height:calc(1.68em * 4 + 2px); overflow:hidden}
+.aimsg-body.fold::after{content:""; position:absolute; left:0; right:0; bottom:0; height:2em;
+  background:linear-gradient(180deg, transparent, var(--chip)); pointer-events:none}
+.aimsg-toggle{margin-top:4px; padding:0; border:0; background:none; color:var(--blue);
+  font-size:12.5px; font-family:inherit; line-height:1.6; cursor:pointer;
+  -webkit-tap-highlight-color:transparent; display:inline-block}
+.aimsg-toggle[hidden]{display:none}
 #aiAdv>summary::-webkit-details-marker{display:none}
   /* 手机上点得动：高级设置区统一放大触控目标 */
   #aiAdv>summary{padding:12px 0; font-size:14px}
@@ -3657,10 +3665,15 @@ function renderAiBlock(q){
     return;
   }
   let html = '';
-  if (q.ai_explain) html += '<div class="aimsg"><div class="t">AI 讲解</div>' + esc(q.ai_explain) + '</div>';
-  if (q.ai_explain_long) html += '<div class="aimsg"><div class="t">展开讲讲</div>' + esc(q.ai_explain_long) + '</div>';
-  if (q.ai_example) html += '<div class="aimsg"><div class="t">举个例子</div>' + esc(q.ai_example) + '</div>';
+  const aiMsg = (title, text) =>
+    '<div class="aimsg"><div class="t">' + esc(title) + '</div>' +
+    '<div class="aimsg-body">' + esc(text) + '</div>' +
+    '<button class="aimsg-toggle" type="button" hidden>展开全文</button></div>';
+  if (q.ai_explain) html += aiMsg('AI 讲解', q.ai_explain);
+  if (q.ai_explain_long) html += aiMsg('展开讲讲', q.ai_explain_long);
+  if (q.ai_example) html += aiMsg('举个例子', q.ai_example);
   box.innerHTML = html;
+  wireAiFolds(box);
   const parts = [];
   if (!q.ai_explain) parts.push('<button class="btn ghost" id="btnAiExplain">让 AI 讲讲</button>');
   else if (!q.ai_explain_long) parts.push('<button class="btn ghost" id="btnAiMore">展开讲讲</button>');
@@ -3671,6 +3684,28 @@ function renderAiBlock(q){
   const e2 = $('#btnAiMore'); if (e2) e2.onclick = () => runAiExplain(q, true);
   const ee = $('#btnAiExample'); if (ee) ee.onclick = () => runAiExample(q);
   const e3 = $('#btnAiRedo'); if (e3) e3.onclick = () => runAiExplain(q, false);
+}
+
+/* AI 文本超过 4 行就先折起来，点「展开全文 / 收起」切换 */
+function wireAiFolds(box){
+  if (!box) return;
+  box.querySelectorAll('.aimsg').forEach(msg => {
+    const body = msg.querySelector('.aimsg-body');
+    const btn = msg.querySelector('.aimsg-toggle');
+    if (!body || !btn) return;
+    const line = parseFloat(getComputedStyle(body).lineHeight) || 23.5;
+    const maxH = line * 4 + 2;
+    /* 元素被隐藏时量不到高度（scrollHeight 为 0），退回按字数判断 */
+    const long = body.scrollHeight > 0 ? body.scrollHeight > maxH : body.textContent.length > 90;
+    if (!long) return;
+    body.classList.add('fold');
+    btn.hidden = false;
+    btn.textContent = '展开全文';
+    btn.onclick = () => {
+      const folded = body.classList.toggle('fold');
+      btn.textContent = folded ? '展开全文' : '收起';
+    };
+  });
 }
 
 async function runAiExplain(q, long){
